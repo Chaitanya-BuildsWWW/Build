@@ -1,9 +1,14 @@
 import csv
 import io
+import os
 from datetime import datetime
-from flask import Flask, Response, jsonify, render_template, request
+from flask import Flask, Response, jsonify, request
+from flask_cors import CORS
 
 app = Flask(__name__)
+
+# Allow requests from GitHub Pages (you can replace "*" with "https://chaitanya-buildswww.github.io")
+CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 # In-memory queue state (resets on server restart; can be extended to SQLite/CSV)
 state = {
@@ -164,5 +169,6 @@ def export_csv():
 
 
 if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5000))
     # host="0.0.0.0" allows ESP32 and other devices on the same Wi-Fi to connect
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=port, debug=True)
