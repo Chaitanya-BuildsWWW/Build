@@ -49,9 +49,15 @@ def compute_metrics(count: int, avg_service_min: float) -> dict:
     }
 
 
-@app.route("/", methods=["GET"])
+@app.route("/", methods=["GET", "HEAD"])
 def index():
-    return render_template("index.html")
+    if request.method == "HEAD":
+        return ("", 200)
+    return jsonify({
+        "ok": True,
+        "service": "canteen-queue-backend",
+        "frontend": "Hosted separately on GitHub Pages (index.html)",
+    })
 
 
 @app.route("/api/health", methods=["GET"])
