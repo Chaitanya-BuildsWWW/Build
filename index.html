@@ -6,106 +6,199 @@
   <title>Smart Canteen Queue Monitor</title>
   <style>
     body { font-family: Arial, sans-serif; margin: 24px; background: #121212; color: #f5f5f5; }
-    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 20px; }
     .card { background: #1e1e1e; padding: 16px; border-radius: 8px; border: 1px solid #333; }
-    .badge { padding: 4px 10px; border-radius: 12px; font-weight: bold; display: inline-block; }
+    .card h2 { margin: 8px 0 0; }
+    .badge { padding: 4px 10px; border-radius: 12px; font-weight: bold; display: inline-block; margin-top: 8px; }
     .quiet { background: #1b5e20; color: #c8e6c9; }
     .moderate { background: #f57f17; color: #fff8e1; }
     .busy { background: #b71c1c; color: #ffcdd2; }
     .alert { background: #3e1111; border: 1px solid #ef5350; padding: 12px; border-radius: 6px; margin-bottom: 20px; display: none; }
-    table { width: 100%; border-collapse: collapse; background: #1e1e1e; }
-    th, td { padding: 10px; border-bottom: 1px solid #333; text-align: left; }
-    a.btn { background: #2962ff; color: #fff; padding: 8px 14px; text-decoration: none; border-radius: 6px; }
+    .conn { padding: 8px 12px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; background: #263238; }
+    .conn.ok { background: #1b3a1f; color: #c8e6c9; }
+    .conn.err { background: #3e1111; color: #ffcdd2; }
+    table { width: 100%; border-collapse: collapse; background: #1e1e1e; margin-bottom: 24px; }
+    th, td { padding: 10px; border-bottom: 1px solid #333; text-align: left; font-size: 14px; }
+    .table-wrap { overflow-x: auto; }
+    a.btn, button.btn { background: #2962ff; color: #fff; padding: 8px 14px; text-decoration: none; border-radius: 6px; border: 0; cursor: pointer; font-size: 14px; }
+    button.btn.danger { background: #b71c1c; }
+    button.btn.small { padding: 4px 10px; background: #2e7d32; }
+    button.btn:disabled { opacity: .6; cursor: wait; }
+    form.order { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+    label { display: block; font-size: 13px; color: #bbb; margin-bottom: 4px; }
+    input, select { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 6px; border: 1px solid #444; background: #121212; color: #f5f5f5; font-size: 14px; }
+    #orderMsg { margin-top: 10px; font-size: 14px; min-height: 18px; }
+    .ok-text { color: #81c784; } .err-text { color: #ef9a9a; }
+    .served { color: #81c784; } .pending { color: #ffb74d; }
   </style>
 </head>
 <body>
   <div class="top-bar">
     <h1>Smart Canteen Queue Dashboard</h1>
-    <a class="btn" href="/api/export.csv">Export CSV</a>
+    <div class="actions">
+      <a class="btn" id="exportEvents" href="#">Export events CSV</a>
+      <a class="btn" id="exportOrders" href="#">Export orders CSV</a>
+      <button class="btn danger" id="resetBtn" type="button">Reset readings to 0</button>
+    </div>
   </div>
 
+  <div id="conn" class="conn">Connecting to backend…</div>
   <div id="alertBox" class="alert"></div>
 
   <div class="cards">
-    <div class="card">
-      <div>Current Queue Count</div>
-      <h2 id="queueCount">--</h2>
-    </div>
-    <div class="card">
-      <div>Estimated Wait</div>
-      <h2 id="waitTime">-- min</h2>
-    </div>
-    <div class="card">
-      <div>Crowd Status</div>
-      <div id="statusBadge" class="badge quiet">Quiet</div>
-    </div>
-    <div class="card">
-      <div>Recommended Counter</div>
-      <h2 id="recCounter">--</h2>
-    </div>
+    <div class="card"><div>Current Queue Count</div><h2 id="queueCount">0</h2></div>
+    <div class="card"><div>Estimated Wait</div><h2 id="waitTime">0 min</h2></div>
+    <div class="card"><div>Crowd Status</div><div id="statusBadge" class="badge quiet">QUIET</div></div>
+    <div class="card"><div>Recommended Counter</div><h2 id="recCounter">Counter 1</h2></div>
+    <div class="card"><div>Orders Today</div><h2 id="ordersToday">0</h2></div>
+    <div class="card"><div>Pending Orders</div><h2 id="pendingOrders">0</h2></div>
+    <div class="card"><div>Served Orders</div><h2 id="servedOrders">0</h2></div>
+    <div class="card"><div>Revenue Today</div><h2 id="revenueToday">₹0</h2></div>
+  </div>
+
+  <h3>Add Order</h3>
+  <div class="card" style="margin-bottom:24px">
+    <form id="orderForm" class="order">
+      <div><label for="customer">Name / token (optional)</label><input id="customer" maxlength="60" placeholder="e.g. Token 12" /></div>
+      <div><label for="item">Item *</label><input id="item" maxlength="100" required placeholder="e.g. Veg sandwich" /></div>
+      <div><label for="quantity">Quantity *</label><input id="quantity" type="number" min="1" max="100" value="1" required /></div>
+      <div><label for="amount">Amount ₹ (optional)</label><input id="amount" type="number" min="0" step="0.01" value="0" /></div>
+      <div><label for="counter">Counter</label>
+        <select id="counter"><option>Counter 1</option><option>Counter 2</option></select></div>
+      <div><button class="btn" id="orderBtn" type="submit">Save order</button></div>
+    </form>
+    <div id="orderMsg"></div>
+  </div>
+
+  <h3>Recent Orders</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Time</th><th>Customer</th><th>Item</th><th>Qty</th><th>Counter</th><th>₹</th><th>Status</th><th></th></tr></thead>
+      <tbody id="ordersBody"><tr><td colspan="8">No orders yet</td></tr></tbody>
+    </table>
   </div>
 
   <h3>Recent Sensor Events</h3>
-  <table>
-    <thead>
-      <tr>
-        <th>Time</th>
-        <th>Counter</th>
-        <th>Event</th>
-        <th>Queue After</th>
-      </tr>
-    </thead>
-    <tbody id="eventsBody">
-      <tr><td colspan="4">Loading...</td></tr>
-    </tbody>
-  </table>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Time</th><th>Counter</th><th>Event</th><th>Queue After</th></tr></thead>
+      <tbody id="eventsBody"><tr><td colspan="4">No recent events</td></tr></tbody>
+    </table>
+  </div>
 
   <script>
-    async function refreshDashboard() {
-      try {
-        const res = await fetch("/api/status");
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    // >>> Set this to your Render BACKEND URL (no trailing slash).
+    // Leave "" only if this page is served by the Flask backend itself.
+    const API_BASE = "https://YOUR-BACKEND-NAME.onrender.com";
 
-        document.getElementById("queueCount").textContent = data.queue_count ?? 0;
-        document.getElementById("waitTime").textContent = `${data.wait_minutes ?? 0} min`;
-        document.getElementById("recCounter").textContent = data.recommended_counter ?? "Counter 1";
+    const $ = id => document.getElementById(id);
+    const esc = v => String(v ?? "").replace(/[&<>"']/g, ch =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    const fmtTime = t => t ? t.replace("T", " ").slice(0, 19) : "";
 
-        const status = (data.status || "Quiet").toLowerCase();
-        const badge = document.getElementById("statusBadge");
-        badge.textContent = data.status || "Quiet";
-        badge.className = `badge ${["quiet", "moderate", "busy"].includes(status) ? status : "quiet"}`;
+    $("exportEvents").href = API_BASE + "/api/export.csv";
+    $("exportOrders").href = API_BASE + "/api/orders.csv";
 
-        const alertBox = document.getElementById("alertBox");
-        if (data.alert) {
-          alertBox.textContent = data.alert;
-          alertBox.style.display = "block";
-        } else {
-          alertBox.style.display = "none";
-        }
+    function setConn(cls, text) { $("conn").className = "conn " + cls; $("conn").textContent = text; }
 
-        const tbody = document.getElementById("eventsBody");
-        const events = Array.isArray(data.recent_events) ? data.recent_events : [];
-        if (events.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="4">No recent events</td></tr>`;
-        } else {
-          tbody.innerHTML = events.map(ev => `
-            <tr>
-              <td>${ev.timestamp ?? ""}</td>
-              <td>${ev.counter ?? ""}</td>
-              <td>${ev.event_type ?? ""}</td>
-              <td>${ev.queue_count ?? ""}</td>
-            </tr>
-          `).join("");
-        }
-      } catch (err) {
-        console.error("Failed to fetch /api/status:", err);
-      }
+    async function api(path, opts) {
+      const res = await fetch(API_BASE + path, opts);
+      let body = null;
+      try { body = await res.json(); } catch (_) {}
+      if (!res.ok) throw new Error((body && body.error) || `HTTP ${res.status}`);
+      return body;
     }
 
+    let busy = false, everConnected = false;
+    async function refreshDashboard() {
+      if (busy) return;
+      busy = true;
+      try {
+        const d = await api("/api/status");
+        everConnected = true;
+
+        $("queueCount").textContent = d.queue_count ?? 0;
+        $("waitTime").textContent = `${d.wait_minutes ?? 0} min`;
+        $("recCounter").textContent = d.recommended_counter ?? "Counter 1";
+        $("ordersToday").textContent = d.orders_today ?? 0;
+        $("pendingOrders").textContent = d.pending_orders ?? 0;
+        $("servedOrders").textContent = d.served_orders ?? 0;
+        $("revenueToday").textContent = "₹" + (d.revenue_today ?? 0);
+
+        const status = String(d.status || "QUIET").toLowerCase();
+        $("statusBadge").textContent = d.status || "QUIET";
+        $("statusBadge").className = "badge " + (["quiet", "moderate", "busy"].includes(status) ? status : "quiet");
+
+        const ab = $("alertBox");
+        if (d.alert) { ab.textContent = d.alert; ab.style.display = "block"; } else { ab.style.display = "none"; }
+
+        const events = d.recent_events || [];
+        $("eventsBody").innerHTML = events.length ? events.map(ev => `
+          <tr><td>${esc(fmtTime(ev.timestamp))}</td><td>${esc(ev.counter)}</td>
+              <td>${esc(ev.event_type)}</td><td>${esc(ev.queue_count)}</td></tr>`).join("")
+          : `<tr><td colspan="4">No recent events</td></tr>`;
+
+        const orders = d.recent_orders || [];
+        $("ordersBody").innerHTML = orders.length ? orders.map(o => `
+          <tr><td>${esc(fmtTime(o.timestamp))}</td><td>${esc(o.customer || "-")}</td><td>${esc(o.item)}</td>
+              <td>${esc(o.quantity)}</td><td>${esc(o.counter)}</td><td>${esc(o.amount)}</td>
+              <td class="${o.status === "SERVED" ? "served" : "pending"}">${esc(o.status)}</td>
+              <td>${o.status === "PENDING" ? `<button class="btn small" data-serve="${Number(o.id)}">Mark served</button>` : ""}</td></tr>`).join("")
+          : `<tr><td colspan="8">No orders yet</td></tr>`;
+
+        setConn("ok", "Connected · last update " + new Date().toLocaleTimeString());
+      } catch (err) {
+        console.error("Failed to fetch /api/status:", err);
+        setConn("err", everConnected
+          ? "Lost connection to backend. Retrying…"
+          : "Cannot reach backend at " + (API_BASE || "this server") +
+            ". If it is on Render's free plan it may take up to a minute to wake up. Check API_BASE in index.html.");
+      } finally { busy = false; }
+    }
+
+    $("orderForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const msg = $("orderMsg"), btn = $("orderBtn");
+      btn.disabled = true; msg.className = ""; msg.textContent = "Saving…";
+      try {
+        const r = await api("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            customer: $("customer").value, item: $("item").value,
+            quantity: Number($("quantity").value), amount: Number($("amount").value || 0),
+            counter: $("counter").value
+          })
+        });
+        msg.className = "ok-text"; msg.textContent = `Order #${r.id} saved.`;
+        $("customer").value = ""; $("item").value = ""; $("quantity").value = 1; $("amount").value = 0;
+        refreshDashboard();
+      } catch (err) {
+        msg.className = "err-text"; msg.textContent = "Could not save order: " + err.message;
+      } finally { btn.disabled = false; }
+    });
+
+    $("ordersBody").addEventListener("click", async e => {
+      const id = e.target.dataset && e.target.dataset.serve;
+      if (!id) return;
+      try { await api(`/api/orders/${id}/serve`, { method: "POST" }); refreshDashboard(); }
+      catch (err) { alert("Could not update order: " + err.message); }
+    });
+
+    $("resetBtn").addEventListener("click", async () => {
+      if (!confirm("Reset the queue count to 0?")) return;
+      const clear = confirm("Also delete ALL saved orders?\n\nOK = delete orders too, Cancel = keep orders.");
+      try {
+        await api("/api/reset", { method: "POST", headers: { "Content-Type": "application/json" },
+                                   body: JSON.stringify({ clear_orders: clear }) });
+        refreshDashboard();
+      } catch (err) { alert("Reset failed: " + err.message); }
+    });
+
     refreshDashboard();
-    setInterval(refreshDashboard, 2000);
+    setInterval(refreshDashboard, 3000);
   </script>
 </body>
 </html>
